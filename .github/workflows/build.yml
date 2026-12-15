@@ -1,0 +1,43 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Build and publish SuperLyricApi 5.0 to mavenLocal
+        run: |
+          git clone --depth 1 https://github.com/HChenX/SuperLyricApi.git /tmp/SuperLyricApi
+          cd /tmp/SuperLyricApi
+          # Source jars fail on AIDL-generated SuperLyricData.java collision; not needed for publishing AAR
+          sed -i 's/withSourcesJar()/\/\/ withSourcesJar()/' api/build.gradle legacy/build.gradle
+          ./gradlew :legacy:publishToMavenLocal :api:publishToMavenLocal --console=plain -x test
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Test and build debug APK
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --console=plain
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuperLyric2Lyricon-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
